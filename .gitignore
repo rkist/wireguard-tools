@@ -7,6 +7,9 @@ cscope.out
 *.dwo
 src/wg
 src/wg.exe
+src/cloudaccess
+src/cloudaccess.exe
+src/.wg-quick-path
 *.swp
 *.id0
 *.id1

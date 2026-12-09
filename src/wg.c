@@ -25,7 +25,13 @@ static const struct {
 	{ "syncconf", setconf_main, "Synchronizes a configuration file to a WireGuard interface" },
 	{ "genkey", genkey_main, "Generates a new private key and writes it to stdout" },
 	{ "genpsk", genkey_main, "Generates a new preshared key and writes it to stdout" },
-	{ "pubkey", pubkey_main, "Reads a private key from stdin and writes a public key to stdout" }
+	{ "pubkey", pubkey_main, "Reads a private key from stdin and writes a public key to stdout" },
+#ifndef _WIN32
+	{ "up", quick_main, "Brings up an interface from a wg-quick(8) configuration file" },
+	{ "down", quick_main, "Brings down an interface brought up with `up'" },
+	{ "save", quick_main, "Saves an interface's running configuration to its wg-quick(8) configuration file" },
+	{ "strip", quick_main, "Prints a wg-quick(8) configuration file without its wg-quick(8)-only settings, for use with `setconf'" }
+#endif
 };
 
 static void show_usage(FILE *file)

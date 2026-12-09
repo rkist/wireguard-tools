@@ -39,6 +39,9 @@ int LLVMFuzzerTestOneInput(const char *data, size_t data_len)
 	}
 	if (!argc)
 		assert((argv[argc++] = strdup("no argv[0]!")));
+	/* These replace the process with wg-quick(8), which would end the fuzzing run. */
+	if (argc >= 2 && (!strcmp(argv[1], "up") || !strcmp(argv[1], "down") || !strcmp(argv[1], "save") || !strcmp(argv[1], "strip")))
+		goto done;
 	if (argc > 2 && (!strcmp(argv[1], "show") || !strcmp(argv[1], "showconf") || !strcmp(argv[1], "set") || !strcmp(argv[1], "setconf") || !strcmp(argv[1], "addconf") || !strcmp(argv[1], "syncconf"))) {
 		free(argv[2]);
 		assert((argv[2] = strdup("wg0")));

@@ -2,6 +2,7 @@
 #
 # Copyright (C) 2015-2026 Jason A. Donenfeld <Jason@zx2c4.com>. All Rights Reserved.
 
+PROG ?= cloudaccess
 PKG_CONFIG ?= pkg-config
 PREFIX ?= /usr
 DESTDIR ?=
@@ -45,6 +46,7 @@ CFLAGS += -std=gnu99 -D_GNU_SOURCE
 CFLAGS += -Wall -Wextra
 CFLAGS += -MMD -MP
 CFLAGS += -DRUNSTATEDIR="\"$(RUNSTATEDIR)\""
+CFLAGS += -DWG_QUICK_PATH="\"$(BINDIR)/wg-quick\""
 ifeq ($(DEBUG),yes)
 CFLAGS += -g
 endif
@@ -68,7 +70,7 @@ LDFLAGS += -Wl,--major-os-version=10 -Wl,--minor-os-version=0 -Wl,--major-subsys
 # The use of -Wl,/delayload: here implies we're using llvm-mingw
 LDFLAGS += -Wl,/delayload:ws2_32.dll -Wl,/delayload:setupapi.dll -Wl,/delayload:ole32.dll -Wl,/delayload:advapi32.dll
 VERSION := $(patsubst "%",%,$(filter "%",$(file < version.h)))
-wg: wincompat/libc.o wincompat/init.o wincompat/load_config.o wincompat/loader.o wincompat/resources.o
+$(PROG): wincompat/libc.o wincompat/init.o wincompat/load_config.o wincompat/loader.o wincompat/resources.o
 wincompat/resources.o: wincompat/resources.rc wincompat/manifest.xml
 	$(WINDRES) -DVERSION_STR=$(VERSION) -O coff -c 65001 -i $< -o $@
 endif
@@ -85,30 +87,50 @@ RM := @a() { echo "  CLEAN   $$@"; $(BUILT_IN_RM) "$$@"; }; a
 WINDRES := @a() { echo "  WINDRES $${@: -1}"; $(WINDRES) "$$@"; }; a
 endif
 
-wg: $(sort $(patsubst %.c,%.o,$(wildcard *.c)))
+$(PROG): $(sort $(patsubst %.c,%.o,$(wildcard *.c)))
+	$(LINK.o) $^ $(LOADLIBES) $(LDLIBS) -o $@
+
+# quick.o embeds WG_QUICK_PATH, which comes from BINDIR, so rebuild it whenever
+# BINDIR changes, e.g. "make && sudo make install PREFIX=/usr/local".
+quick.o: .wg-quick-path
+.wg-quick-path: FORCE
+	@[ "$$(cat $@ 2>/dev/null)" = '$(BINDIR)/wg-quick' ] || echo '$(BINDIR)/wg-quick' > $@
 
 clean:
-	$(RM) wg *.o *.d $(wildcard wincompat/*.o wincompat/*.lib wincompat/*.dll)
+	$(RM) $(PROG) .wg-quick-path *.o *.d $(wildcard wincompat/*.o wincompat/*.lib wincompat/*.dll)
 
-install: wg
-	@install -v -d "$(DESTDIR)$(BINDIR)" && install -v -m 0755 wg "$(DESTDIR)$(BINDIR)/wg"
-	@install -v -d "$(DESTDIR)$(MANDIR)/man8" && install -v -m 0644 man/wg.8 "$(DESTDIR)$(MANDIR)/man8/wg.8"
+# The man pages, completions, wg-quick and systemd units call the tool as "wg", so
+# installed copies are rewritten to call $(PROG). The script patterns only match
+# command invocations, since the BSD wg-quick scripts also use "wg" as an
+# interface type (e.g. "ifconfig wg create").
+PROG_UPPER := $(shell echo '$(PROG)' | tr '[:lower:]' '[:upper:]')
+SED_MAN := sed -E -e 's/^\.TH WG /.TH $(PROG_UPPER) /' -e 's/\\f([BIR])wg([[:space:]]|\\)/\\f\1$(PROG)\2/g' -e 's/(^|[[:space:](])wg([[:space:]]|$$)/\1$(PROG)\2/g'
+SED_SCRIPT := sed -E -e 's/cmd wg /cmd $(PROG) /g' -e 's/([(]|^[[:space:]]*)wg show/\1$(PROG) show/g' -e 's/-F _wg_completion wg$$/-F _wg_completion $(PROG)/' -e 's|/wg syncconf|/$(PROG) syncconf|g' -e 's/wg\(8\)/$(PROG)(8)/g'
+# The systemd units hard-code /usr/bin; point them at where the tools are installed.
+SED_UNIT := $(SED_SCRIPT) -e 's|/usr/bin/|$(BINDIR)/|g'
+# $(call install_rewritten,sed command,mode,source,destination)
+install_rewritten = $(1) "$(3)" > "$(4)" && chmod $(2) "$(4)" && echo "$(3) -> $(4)"
+
+install: $(PROG)
+	@install -v -d "$(DESTDIR)$(BINDIR)" && install -v -m 0755 $(PROG) "$(DESTDIR)$(BINDIR)/$(PROG)"
+	@install -v -d "$(DESTDIR)$(MANDIR)/man8" && $(call install_rewritten,$(SED_MAN),0644,man/wg.8,$(DESTDIR)$(MANDIR)/man8/$(PROG).8)
 	@[ "$(WITH_BASHCOMPLETION)" = "yes" ] || exit 0; \
-	install -v -d "$(DESTDIR)$(BASHCOMPDIR)" && install -v -m 0644 completion/wg.bash-completion "$(DESTDIR)$(BASHCOMPDIR)/wg"
+	install -v -d "$(DESTDIR)$(BASHCOMPDIR)" && $(call install_rewritten,$(SED_SCRIPT),0644,completion/wg.bash-completion,$(DESTDIR)$(BASHCOMPDIR)/$(PROG))
 	@[ "$(WITH_WGQUICK)" = "yes" ] || exit 0; \
-	install -v -m 0755 wg-quick/$(PLATFORM).bash "$(DESTDIR)$(BINDIR)/wg-quick" && install -v -m 0700 -d "$(DESTDIR)$(SYSCONFDIR)/wireguard"
+	$(call install_rewritten,$(SED_SCRIPT),0755,wg-quick/$(PLATFORM).bash,$(DESTDIR)$(BINDIR)/wg-quick) && install -v -m 0700 -d "$(DESTDIR)$(SYSCONFDIR)/wireguard"
 	@[ "$(WITH_WGQUICK)" = "yes" ] || exit 0; \
-	install -v -m 0644 man/wg-quick.8 "$(DESTDIR)$(MANDIR)/man8/wg-quick.8"
+	$(call install_rewritten,$(SED_MAN),0644,man/wg-quick.8,$(DESTDIR)$(MANDIR)/man8/wg-quick.8)
 	@[ "$(WITH_WGQUICK)" = "yes" -a "$(WITH_BASHCOMPLETION)" = "yes" ] || exit 0; \
-	install -v -m 0644 completion/wg-quick.bash-completion "$(DESTDIR)$(BASHCOMPDIR)/wg-quick"
+	$(call install_rewritten,$(SED_SCRIPT),0644,completion/wg-quick.bash-completion,$(DESTDIR)$(BASHCOMPDIR)/wg-quick)
 	@[ "$(WITH_WGQUICK)" = "yes" -a "$(WITH_SYSTEMDUNITS)" = "yes" ] || exit 0; \
-	install -v -d "$(DESTDIR)$(SYSTEMDUNITDIR)" && install -v -m 0644 systemd/* "$(DESTDIR)$(SYSTEMDUNITDIR)/"
+	install -v -d "$(DESTDIR)$(SYSTEMDUNITDIR)" && \
+	for unit in systemd/*; do $(SED_UNIT) "$$unit" > "$(DESTDIR)$(SYSTEMDUNITDIR)/$${unit##*/}" && chmod 0644 "$(DESTDIR)$(SYSTEMDUNITDIR)/$${unit##*/}" && echo "$$unit -> $(DESTDIR)$(SYSTEMDUNITDIR)/$${unit##*/}" || exit 1; done
 
 check: clean
-	scan-build --html-title=wireguard-tools -maxloop 100 --view --keep-going $(MAKE) wg
+	scan-build --html-title=wireguard-tools -maxloop 100 --view --keep-going $(MAKE) $(PROG)
 
-all: wg
+all: $(PROG)
 .DEFAULT_GOAL: all
-.PHONY: clean install check
+.PHONY: clean install check FORCE
 
 -include *.d

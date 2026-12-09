@@ -13,5 +13,6 @@ int set_main(int argc, const char *argv[]);
 int setconf_main(int argc, const char *argv[]);
 int genkey_main(int argc, const char *argv[]);
 int pubkey_main(int argc, const char *argv[]);
+int quick_main(int argc, const char *argv[]);
 
 #endif
