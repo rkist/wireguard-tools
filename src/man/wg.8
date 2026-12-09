@@ -125,6 +125,11 @@ A private key and a corresponding public key may be generated at once by calling
 .br
     $ wg genkey | tee private.key | wg pubkey > public.key
 .TP
+\fBup\fP, \fBdown\fP, \fBsave\fP, \fBstrip\fP \fI<CONFIG_FILE | INTERFACE>\fP
+Runs \fBwg-quick\fP(8) with the same arguments, using the copy installed with
+this tool or, if it isn't there, the first one on \fIPATH\fP. See
+\fBwg-quick\fP(8) for what each command does.
+.TP
 \fBhelp\fP
 Shows usage message.
 

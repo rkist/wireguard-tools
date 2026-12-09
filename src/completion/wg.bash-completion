@@ -5,11 +5,24 @@ _wg_completion() {
 	local a
 
 	if [[ $COMP_CWORD -eq 1 ]]; then
-		COMPREPLY+=( $(compgen -W "help show showconf set setconf addconf syncconf genkey genpsk pubkey" -- "${COMP_WORDS[1]}") )
+		COMPREPLY+=( $(compgen -W "help show showconf set setconf addconf syncconf genkey genpsk pubkey up down save strip" -- "${COMP_WORDS[1]}") )
 		return
 	fi
 	case "${COMP_WORDS[1]}" in
 		genkey|genpsk|pubkey|help) return; ;;
+		up|down|save|strip)
+			# Same word positions as wg-quick, so reuse its completion, installed next to this file.
+			# It only knows up and down: strip takes a config file like up, and save a running
+			# interface like down.
+			[[ $COMP_CWORD -eq 2 ]] || return
+			declare -F _wg_quick_completion >/dev/null || source "${BASH_SOURCE[0]%/*}/wg-quick" 2>/dev/null
+			declare -F _wg_quick_completion >/dev/null || return
+			local COMP_WORDS=( "${COMP_WORDS[@]}" )
+			[[ ${COMP_WORDS[1]} == strip ]] && COMP_WORDS[1]=up
+			[[ ${COMP_WORDS[1]} == save ]] && COMP_WORDS[1]=down
+			compopt -o filenames
+			_wg_quick_completion
+			return; ;;
 		show|showconf|set|setconf|addconf|syncconf) ;;
 		*) return;
 	esac

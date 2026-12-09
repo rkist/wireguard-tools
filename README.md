@@ -16,12 +16,23 @@ Android.
 
 There are no dependencies other than a good C compiler and a sane libc.
 
+The tool upstream calls `wg` is built and installed as `cloudaccess`. The
+installed man pages, bash completion, wg-quick(8) and systemd units are
+rewritten to call it by that name. Set `PROG=wg` to build and install it under
+its upstream name.
+
+wg-quick(8)'s commands are also subcommands of the tool, so
+`cloudaccess up corp` runs `wg-quick up corp`, and likewise for `down`, `save`
+and `strip`. They run the wg-quick installed in `BINDIR`, or the first one on
+`PATH` if it isn't there.
+
 ## Installing
 
     # make install
 
 This command takes into account several environment variables:
 
+  * `PROG`                 default: `cloudaccess`
   * `PREFIX`               default: `/usr`
   * `DESTDIR`              default:
   * `BINDIR`               default: `$(PREFIX)/bin`
